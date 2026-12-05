@@ -1,0 +1,262 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Smart Parking System</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #0f172a;
+            color: white;
+            margin: 0;
+            padding: 25px;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 35px;
+        }
+
+        h1 {
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            color: #94a3b8;
+        }
+
+        .dashboard {
+            display: grid;
+            grid-template-columns:
+                repeat(auto-fit, minmax(260px, 1fr));
+            gap: 20px;
+            max-width: 1000px;
+            margin: auto;
+        }
+
+        .card {
+            background: #1e293b;
+            padding: 25px;
+            border-radius: 15px;
+            border: 1px solid #334155;
+        }
+
+        .count {
+            font-size: 65px;
+            font-weight: bold;
+            color: #38bdf8;
+            margin: 15px 0;
+        }
+
+        .online {
+            color: #22c55e;
+        }
+
+        .offline {
+            color: #ef4444;
+        }
+
+        .details {
+            color: #94a3b8;
+            line-height: 1.8;
+        }
+
+        #connection {
+            text-align: center;
+            margin: 25px;
+        }
+
+        footer {
+            text-align: center;
+            color: #94a3b8;
+            margin-top: 40px;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1>Smart Parking System</h1>
+    <p class="subtitle">
+        Real-Time Multi-Camera Vehicle Detection
+    </p>
+</header>
+
+<div id="connection">
+    Connecting to Supabase...
+</div>
+
+<div class="dashboard" id="dashboard">
+</div>
+
+<footer>
+    Raspberry Pi 4 | Google Coral TPU
+    <br><br>
+    Automatic refresh every 5 seconds
+</footer>
+
+<script>
+
+    // ENTER YOUR SUPABASE CREDENTIALS HERE
+
+    const SUPABASE_URL =
+        "https://ecnalucbvhvdlgsnqqxx.supabase.co";
+
+    const SUPABASE_KEY =
+        "sb_publishable_8XvxFOg_7pgzAx59NmQszA_Cn4vmIPy";
+
+    const dashboard =
+        document.getElementById("dashboard");
+
+    const connection =
+        document.getElementById("connection");
+
+    function addText(parent, tag, value, className) {
+
+        const element = document.createElement(tag);
+
+        element.textContent = value;
+
+        if (className) {
+            element.className = className;
+        }
+
+        parent.appendChild(element);
+    }
+
+    async function loadData() {
+
+        try {
+
+            const response = await fetch(
+                SUPABASE_URL.replace(/\/+$/, "") +
+                "/rest/v1/camera_status" +
+                "?select=*&order=camera_id.asc",
+                {
+                    headers: {
+                        "apikey": SUPABASE_KEY
+                    },
+                    cache: "no-store",
+                    signal: AbortSignal.timeout(10000)
+                }
+            );
+
+            if (!response.ok) {
+                throw new Error(
+                    "HTTP " + response.status
+                );
+            }
+
+            const data = await response.json();
+
+            dashboard.replaceChildren();
+
+            data.forEach(camera => {
+
+                const age =
+                    Date.now() -
+                    new Date(
+                        camera.last_updated
+                    ).getTime();
+
+                const online =
+                    camera.online &&
+                    Number.isFinite(age) &&
+                    age < 20000;
+
+                const card =
+                    document.createElement("div");
+
+                card.className = "card";
+
+                addText(
+                    card, "h2",
+                    camera.camera_name
+                );
+
+                addText(
+                    card, "p",
+                    online ? "● ONLINE" : "● OFFLINE",
+                    online ? "online" : "offline"
+                );
+
+                addText(
+                    card, "div",
+                    online
+                        ? camera.vehicle_count ?? "N/A"
+                        : "N/A",
+                    "count"
+                );
+
+                addText(
+                    card, "p",
+                    "Vehicles Detected"
+                );
+
+                addText(
+                    card, "p",
+                    "Camera ID: " + camera.camera_id,
+                    "details"
+                );
+
+                addText(
+                    card, "p",
+                    "Processing Speed: " +
+                    (online
+                        ? Number(camera.fps ?? 0)
+                            .toFixed(2)
+                        : "N/A") +
+                    " FPS",
+                    "details"
+                );
+
+                addText(
+                    card, "p",
+                    "Last Updated: " +
+                    new Date(camera.last_updated)
+                        .toLocaleString(),
+                    "details"
+                );
+
+                dashboard.appendChild(card);
+            });
+
+            connection.innerText =
+                data.length
+                    ? "● Connected to Supabase"
+                    : "Connected — no camera records";
+
+            connection.className = "online";
+
+        } catch (error) {
+
+            dashboard.replaceChildren();
+
+            connection.innerText =
+                "Connection failed: " + error.message;
+
+            connection.className = "offline";
+
+        } finally {
+
+            setTimeout(loadData, 5000);
+
+        }
+    }
+
+    loadData();
+
+</script>
+
+</body>
+</html>
